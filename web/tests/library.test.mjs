@@ -356,3 +356,12 @@ test('installPhase waits for a build newer than the request', () => {
   assert.equal(installPhase(mark, { status: 'ready', requested_at: '2026-10-24T10:00:00Z' }), 'ready');
   assert.equal(installPhase(mark, { status: 'problem', requested_at: '2026-10-24T10:00:00Z' }), 'problem');
 });
+
+import { stemFor } from '../lib/library.mjs';
+
+test('stemFor matches the pipeline slug', () => {
+  assert.equal(stemFor('SquirrelRay/LiveSummary'), 'squirrelray__livesummary');
+  assert.equal(stemFor('a/b.c-d_e'), 'a__b.c-d_e');
+  assert.equal(stemFor('no-slash'), null);
+  assert.equal(stemFor(''), null);
+});

@@ -1,6 +1,6 @@
 'use strict';
 
-import { loadIndex, loadState, mergeLibrary, matches, badges, categoryLabel, STATE_TEXT, TRIED, VERDICTS } from './lib/library.mjs';
+import { stemFor, loadIndex, loadState, mergeLibrary, matches, badges, categoryLabel, STATE_TEXT, TRIED, VERDICTS } from './lib/library.mjs';
 
 const CFG_KEY = 'repobox.cfg';
 const RESERVED_OWNERS = new Set([
@@ -158,6 +158,8 @@ async function submit(hit, ctx = {}) {
       addHistory({ id, repo: `${hit.owner}/${hit.repo}`, lib: cfg.repo, at: now.toISOString(), state: 'pending' });
       renderLibrary();
       schedulePoll();
+      const stem = stemFor(`${hit.owner}/${hit.repo}`);
+      if (stem && !window.opener) addAction('打開這篇', () => { location.href = `read.html#${stem}`; }, true);
       if (window.opener) setTimeout(() => window.close(), 1500);
     } else {
       const body = await res.json().catch(() => ({}));
@@ -390,9 +392,10 @@ function renderLibrary() {
     $('sheet-done').textContent = '顯示 0 筆';
     return;
   }
-  const gh = `https://github.com/${cfg.repo}`;
-  const pendingCards = () => pending.map((it) => card(`${gh}/actions`, true, 'pending', it.repo, `分析中 · ${ago(it.at)}`, []));
-  const failedCards = () => failed.map((it) => card(`${gh}/blob/main/inbox/failed/${it.id}.json`, true, 'failed', it.repo, `分析失敗 · ${ago(it.at)}`, []));
+  // Captures still in flight open on this site too: read.js shows their progress and turns into the entry when done.
+  const readHref = (it) => `read.html#${stemFor(it.repo) || ''}`;
+  const pendingCards = () => pending.map((it) => card(readHref(it), false, 'pending', it.repo, `分析中 · ${ago(it.at)}`, []));
+  const failedCards = () => failed.map((it) => card(readHref(it), false, 'failed', it.repo, `分析失敗 · ${ago(it.at)}`, []));
   const chips = (it) => [it.tried, ...(it.verdict ? [it.verdict] : []), ...(it.health ? [it.health] : []),
     ...(it.install ? ['已確認安裝'] : it.owned ? ['原本就裝了'] : []), ...badges(it.requirements)].slice(0, 5);
   const entryCards = (list) => list.map((it) => card(`read.html#${it.stem}`, false, '', it.tagline || it.intro || it.repo,

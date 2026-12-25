@@ -27,6 +27,12 @@ export function parseStem(hash) {
   return s.length <= 200 && STEM_RE.test(s) ? s : null;
 }
 
+// Coupled with entry.py slug(): where the entry of a repo will live once it is analyzed.
+export function stemFor(repo) {
+  const s = String(repo || '').toLowerCase().replace('/', '__');
+  return STEM_RE.test(s) ? s : null;
+}
+
 export function stemOf(mdPath) {
   const m = /^library\/([^/]+)\.md$/.exec(String(mdPath || ''));
   return m && STEM_RE.test(m[1]) ? m[1] : null;

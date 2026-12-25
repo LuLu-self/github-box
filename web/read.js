@@ -1,7 +1,7 @@
 'use strict';
 
 import { prepareSvg, rejectedNotice, wire, draft, mountLightbox } from './lib/diagram.mjs';
-import { parseStem, stemOf, ghRaw, ghBlob, loadIndex, loadState, loadInstalls, installPhase, saveStateItem, stateItem, SURFACES, removeEntry, specRows, categoryLabel, STATE_TEXT, TRIED, VERDICTS, health } from './lib/library.mjs';
+import { parseStem, stemFor, stemOf, ghRaw, ghBlob, loadIndex, loadState, loadInstalls, installPhase, saveStateItem, stateItem, SURFACES, removeEntry, specRows, categoryLabel, STATE_TEXT, TRIED, VERDICTS, health } from './lib/library.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -10,6 +10,32 @@ const lightbox = mountLightbox($('lightbox'));
 // Coupled with app.js: same localStorage key and shape.
 function loadCfg() {
   try { return JSON.parse(localStorage.getItem('repobox.cfg')) || null; } catch { return null; }
+}
+
+// Coupled with app.js: captures made in this browser, with their state (pending / done / failed).
+function localCapture(cfg, stem) {
+  try {
+    const h = JSON.parse(localStorage.getItem('repobox.history'));
+    return (Array.isArray(h) ? h : []).find((x) => x && x.lib === cfg.repo && stemFor(x.repo) === stem) || null;
+  } catch { return null; }
+}
+
+const CAPTURE_ID_RE = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
+const POLL_MS = 30000;
+let waitTimer = null;
+
+// A shared repo that has no entry yet: stay on this page and swap in the entry when the analysis is done.
+async function showCapture(cfg, item, gen) {
+  const id = CAPTURE_ID_RE.test(item.id) ? item.id : null;
+  let failed = item.state === 'failed';
+  if (!failed && id) failed = (await ghRaw(cfg, `inbox/failed/${id}.json`)).status === 200;
+  if (gen !== generation) return;
+  const gh = `https://github.com/${cfg.repo}`;
+  showMessage(failed ? `${item.repo} 分析失敗。回收藏頁再貼一次連結，就會重新分析。` : `${item.repo} 分析中，約需 3–8 分鐘。這頁會自動更新，完成後直接顯示介紹。`);
+  const p = el('p');
+  p.append(link(failed && id ? `${gh}/blob/main/inbox/failed/${id}.json` : `${gh}/actions`, failed ? '看失敗原因（GitHub）↗' : '看執行進度（GitHub）↗'));
+  $('msg').append(p);
+  if (!failed) waitTimer = setTimeout(load, POLL_MS);
 }
 
 function showMessage(text) {
@@ -446,6 +472,7 @@ let generation = 0;
 
 async function load() {
   const gen = ++generation;
+  clearTimeout(waitTimer);
   const stem = parseStem(location.hash);
   if (!stem) { showMessage('找不到這筆收藏。'); return; }
   const cfg = loadCfg();
@@ -470,6 +497,8 @@ async function load() {
     // Entries written before sidecars existed are still listed in index.json.
     const entry = idx.state === 'ok' ? idx.index.entries.find((e) => e && stemOf(e.md) === stem) : null;
     if (entry) { renderRecord(cfg, stem, entry, svgRes, true, index, mark); return; }
+    const item = localCapture(cfg, stem);
+    if (item && item.state !== 'done') { await showCapture(cfg, item, gen); return; }
     showMessage(idx.state === 'auth' || idx.state === 'no-repo' ? STATE_TEXT[idx.state] : '找不到這筆收藏。');
     return;
   }

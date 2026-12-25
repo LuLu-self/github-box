@@ -179,6 +179,24 @@ const SHOTS = process.env.SHOTS || '';
   o = await open({ scheme: 'dark' });
   await done('(i) dark', o, 'read-dark');
 
+  // A repo that was just shared: its card and its page stay on this site until the entry exists.
+  for (const [state, want] of [['pending', '分析中'], ['failed', '分析失敗']]) {
+    const routes = { [`/contents/library/${STEM}.json`]: { status: 404, body: '{}' }, '/contents/index.json': { status: 200, body: '{"entries":[]}' } };
+    const c = await open({ vp: { width: 390, height: 844 }, routes });
+    await c.page.evaluate((st) => localStorage.setItem('repobox.history', JSON.stringify([{ id: '20261223-222739-9158', repo: 'XiaoPuOuO/openchatx-mcp', lib: 'me/lib', at: new Date().toISOString(), state: st }])), state);
+    await c.page.goto(B); await c.page.waitForTimeout(700);
+    const a = c.page.locator(`#recent .card.${state}`);
+    expect(`(p) ${state} card links to this site, same tab`, (await a.getAttribute('href')) === `read.html#${STEM}` && (await a.getAttribute('target')) === null, String(await a.getAttribute('href')));
+    await a.click(); await c.page.waitForTimeout(900);
+    expect(`(p) ${state} page says so on this site`, c.page.url().startsWith(B) && (await c.page.textContent('#msg')).includes(want), c.page.url());
+    if (state === 'pending') {
+      await c.ctx.route(`https://api.github.com/repos/me/lib/contents/library/${STEM}.json`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: ENTRY }));
+      await c.page.waitForFunction(() => !document.getElementById('read').hidden, null, { timeout: 40000 }).catch(() => {});
+      expect('(p) page turns into the entry by itself once analyzed', await c.page.isVisible('#read'), 'still waiting');
+    }
+    await done(`(p) ${state}`, c, `read-${state}`);
+  }
+
   await browser.close(); close();
   console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall reading-page checks passed');
   process.exit(failures.length ? 1 : 0);
